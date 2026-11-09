@@ -1,7 +1,5 @@
-
 import os
 import uuid
-
 from dotenv import load_dotenv
 from sqlmodel import Session, select
 
@@ -13,7 +11,6 @@ from .models import (
     Role,
 )
 from .security.hashing import hash_password
-
 
 load_dotenv()
 
@@ -27,7 +24,7 @@ RESTAURANT_ID = uuid.UUID(
 ADMIN_EMAIL = os.getenv(
     "SEED_ADMIN_EMAIL",
     "rikkardambrose0@gmail.com",
-)
+).strip().lower()
 
 ADMIN_PASSWORD = os.getenv(
     "SEED_ADMIN_PASSWORD",
@@ -40,7 +37,6 @@ LAST_NAME = "Admin"
 
 def seed_admin():
     with Session(engine) as session:
-
         # Check whether the admin already exists
         existing_employee = session.exec(
             select(Employee).where(
@@ -67,14 +63,15 @@ def seed_admin():
         session.add(admin)
         session.flush()
 
-        # Create ADMIN role for this restaurant
+        # Find ADMIN role
         admin_role = session.exec(
             select(Role).where(
                 Role.name == "ADMIN",
             )
         ).first()
 
-       
+        if not admin_role:
+            raise RuntimeError("ADMIN role not found. Run seed_rbac first.")
 
         # Assign ADMIN role to employee
         employee_role = EmployeeRole(
@@ -83,7 +80,6 @@ def seed_admin():
         )
 
         session.add(employee_role)
-
         session.commit()
 
         print("\nAdmin created successfully!")
@@ -91,8 +87,8 @@ def seed_admin():
         print(f"Admin ID:       {admin.id}")
         print(f"Restaurant ID:  {RESTAURANT_ID}")
         print(f"Email:          {ADMIN_EMAIL}")
-        print(f"Password:       {ADMIN_PASSWORD}")
-        print(f"Role:           ADMIN")
+        print("Password:       [PROTECTED / CONFIGURED VIA ENV]")
+        print("Role:           ADMIN")
         print("--------------------------------")
 
 
