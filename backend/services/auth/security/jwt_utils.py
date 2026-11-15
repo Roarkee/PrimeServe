@@ -7,7 +7,7 @@ import jwt
 from sqlmodel import Session
 
 from ..models import DeviceType
-from ..utils import get_device_permissions, get_user_permissions
+from ..utils import get_device_permissions, get_employee_branches, get_user_permissions
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -44,6 +44,13 @@ def create_access_token(
     if permissions is None:
         permissions = get_user_permissions(session, emp_uuid)
 
+    if branch_ids is None and session is not None:
+        try:
+            emp_branches = get_employee_branches(session, emp_uuid)
+            branch_ids = [b.id for b in emp_branches]
+        except Exception:
+            branch_ids = []
+
     payload = {
         "sub": str(emp_uuid),
         "restaurant_id": str(rest_uuid),
@@ -53,8 +60,13 @@ def create_access_token(
         "permissions": permissions,
     }
 
-    if branch_ids is not None:
-        payload["branch_ids"] = [str(b) for b in branch_ids]
+    if branch_ids:
+        b_list = [str(b) for b in branch_ids]
+        payload["branch_id"] = b_list[0]
+        payload["branch_ids"] = b_list
+    else:
+        payload["branch_id"] = None
+        payload["branch_ids"] = []
 
     return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGO)
 
