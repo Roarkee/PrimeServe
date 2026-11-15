@@ -40,6 +40,11 @@ def register_device(
     if existing:
         raise ValueError("A device with this identifier already exists for your restaurant")
 
+    # For fixed terminals (POS, KDS, Cashier), branch_id is strictly required
+    if data.device_type in [DeviceType.POS, DeviceType.KDS, DeviceType.CASHIER]:
+        if data.branch_id is None:
+            raise ValueError(f"branch_id is required when registering a {data.device_type.value} terminal")
+
     # If branch_id provided, verify branch exists and belongs to this restaurant
     if data.branch_id is not None:
         branch = session.exec(
@@ -123,6 +128,8 @@ def update_device(
         ).first()
         if not branch:
             raise ValueError("Selected branch does not belong to your restaurant")
+        if branch.status != BranchStatus.ACTIVE:
+            raise ValueError("Cannot assign device to an inactive branch")
         device.branch_id = data.branch_id
 
     session.add(device)

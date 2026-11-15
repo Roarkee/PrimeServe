@@ -29,10 +29,15 @@ def create_access_token(
     restaurant_id: UUID | str,
     permissions: list[str] | None = None,
     branch_ids: list[UUID | str] | None = None,
+    target_branch_id: UUID | str | None = None,
+    device_id: UUID | str | None = None,
+    device_type: str | None = None,
     expires_minutes: int | None = None,
 ) -> str:
     """
     Creates a signed JWT access token containing subject, restaurant, type, timestamps, and permissions.
+    When target_branch_id is specified (e.g. from fixed terminal binding), the token is strictly locked
+    to that branch.
     """
     now = datetime.now(timezone.utc)
     duration = timedelta(minutes=expires_minutes if expires_minutes is not None else ACCESS_TOKEN_EXPIRES_MINUTES)
@@ -60,7 +65,17 @@ def create_access_token(
         "permissions": permissions,
     }
 
-    if branch_ids:
+    if device_id:
+        payload["device_id"] = str(device_id)
+        if device_type:
+            payload["device_type"] = str(device_type)
+
+    if target_branch_id:
+        t_id = str(target_branch_id)
+        payload["branch_id"] = t_id
+        # When bound to a specific terminal/branch, lock the active context to that branch
+        payload["branch_ids"] = [t_id]
+    elif branch_ids:
         b_list = [str(b) for b in branch_ids]
         payload["branch_id"] = b_list[0]
         payload["branch_ids"] = b_list
@@ -143,6 +158,7 @@ def create_device_access_token(
         "branch_ids": [str(branch_id)] if branch_id else [],
         "type": "access",
         "is_device": True,
+        "device_id": str(dev_uuid),
         "device_type": dtype.value,
         "iat": int(now.timestamp()),
         "exp": int(exp.timestamp()),

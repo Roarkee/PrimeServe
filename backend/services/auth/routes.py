@@ -1,5 +1,5 @@
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlmodel import Session, select
 
 from .authentication import login_employee
@@ -138,9 +138,24 @@ auth_router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 @auth_router.post("/login", response_model=TokenResponse)
-def login(login_data: LoginRequest, session: Session = Depends(get_session)):
+def login(
+    login_data: LoginRequest,
+    x_device_id: str | None = Header(None, alias="X-Device-Id"),
+    x_device_identifier: str | None = Header(None, alias="X-Device-Identifier"),
+    session: Session = Depends(get_session),
+):
     try:
-        return login_employee(session, login_data)
+        return login_employee(
+            session=session,
+            login_data=login_data,
+            device_header_id=x_device_id,
+            device_header_identifier=x_device_identifier,
+        )
+    except PermissionError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(e),
+        )
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -277,116 +292,6 @@ def confirm_password_reset_route(
         return build_employee_response(session, employee)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
-
-# Backward compatibility endpoints under /auth
-@auth_router.post("/invitation/accept", response_model=EmployeeResponse)
-def accept_invitation_compat(
-    invitation_data: InvitationAccept,
-    session: Session = Depends(get_session),
-):
-    try:
-        employee = accept_invitation(
-            session=session,
-            token=invitation_data.token,
-            password=invitation_data.password,
-        )
-        return build_employee_response(session, employee)
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
-
-@auth_router.post("/employees", response_model=EmployeeInvitationResponse)
-def register_employees_compat(
-    employee_data: EmployeeCreate,
-    current_employee: Employee = Depends(require_permission("employee:create")),
-    session: Session = Depends(get_session),
-):
-    try:
-        employee, token = create_employee_with_invitation(
-            session=session,
-            employee_data=employee_data,
-            current_employee=current_employee,
-        )
-        return EmployeeInvitationResponse(
-            employee=build_employee_response(session, employee),
-            invitation_token=token,
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
-
-@auth_router.get("/employees", response_model=list[EmployeeResponse])
-def list_employees_compat(
-    current_employee: Employee = Depends(require_permission("employee:view")),
-    session: Session = Depends(get_session),
-):
-    employees = list_restaurant_employees(session, current_employee.restaurant_id)
-    return [build_employee_response(session, emp) for emp in employees]
-
-
-@auth_router.get("/employees/{employee_id}", response_model=EmployeeResponse)
-def get_employee_compat(
-    employee_id: UUID,
-    current_employee: Employee = Depends(require_permission("employee:view")),
-    session: Session = Depends(get_session),
-):
-    employee = get_restaurant_employee(session, employee_id, current_employee.restaurant_id)
-    if not employee:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Employee not found")
-    return build_employee_response(session, employee)
-
-
-@auth_router.patch("/employees/{employee_id}", response_model=EmployeeResponse)
-def update_employee_compat(
-    employee_id: UUID,
-    update_data: EmployeeUpdate,
-    current_employee: Employee = Depends(require_permission("employee:update")),
-    session: Session = Depends(get_session),
-):
-    try:
-        employee = update_restaurant_employee(
-            session=session,
-            employee_id=employee_id,
-            restaurant_id=current_employee.restaurant_id,
-            update_data=update_data,
-            current_employee=current_employee,
-        )
-        return build_employee_response(session, employee)
-    except ValueError as e:
-        if "not found" in str(e).lower():
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
-
-@auth_router.patch("/employees/{employee_id}/status", response_model=EmployeeResponse)
-def update_status_compat(
-    employee_id: UUID,
-    status_data: EmployeeStatusUpdate,
-    current_employee: Employee = Depends(require_permission("employee:suspend")),
-    session: Session = Depends(get_session),
-):
-    try:
-        employee = update_employee_status(
-            session=session,
-            employee_id=employee_id,
-            restaurant_id=current_employee.restaurant_id,
-            new_status=status_data.status,
-            current_employee=current_employee,
-        )
-        return build_employee_response(session, employee)
-    except ValueError as e:
-        if "not found" in str(e).lower():
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-
-
-@auth_router.get("/roles", response_model=list[Role])
-def roles_compat(
-    session: Session = Depends(get_session),
-    current_user: Employee = Depends(require_permission("employee:view")),
-):
-    return session.exec(select(Role).order_by(Role.name)).all()
 
 
 # 2. /restaurants Router

@@ -272,6 +272,8 @@ class DeviceTokenResponse(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=1)
+    device_id: UUID | None = None
+    device_identifier: str | None = None
 
 
 class TokenResponse(BaseModel):
