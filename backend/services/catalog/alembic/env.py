@@ -42,7 +42,11 @@ target_metadata = SQLModel.metadata
 # my_important_option = config.get_main_option("my_important_option")
 # ... etc.
 
-DATABASE_URL = os.getenv("DB_URL")
+DATABASE_URL = (
+    os.getenv("LOCAL_DATABASE_URL")
+    or os.getenv("DATABASE_URL")
+    or os.getenv("DB_URL")
+)
 
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is not set")

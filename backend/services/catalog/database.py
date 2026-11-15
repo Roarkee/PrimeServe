@@ -9,7 +9,7 @@ BASE_DIR = Path(__file__).resolve().parent
 
 load_dotenv(BASE_DIR/".env")
 
-db_url = os.getenv("DB_URL")
+db_url = os.getenv("LOCAL_DATABASE_URL")
 
 engine = create_engine(db_url,pool_size=5,
     max_overflow=5,

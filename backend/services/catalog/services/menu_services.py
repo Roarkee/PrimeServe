@@ -13,11 +13,11 @@ from ..models import (
 )
 from ..schemas.management_schema import (
     CategoryMenuResponse,
+    MenuItemCreate,
     MenuItemMenuResponse,
     MenuOptionGroupResponse,
     MenuOptionResponse,
     MenuResponse,
-
 )
 
 from ..schemas.pos_schema import MenuCreate,MenuItemUpdate
@@ -35,7 +35,30 @@ class MenuService:
 
 
     @staticmethod
-    def get_menu(session: Session,restaurant_id: UUID) -> MenuResponse:
+    def get_menu(session: Session, restaurant_id: UUID, branch_id: UUID | None = None) -> MenuResponse:
+
+        item_filters = [
+            MenuItem.category_id == Category.id,
+            MenuItem.restaurant_id == restaurant_id,
+            MenuItem.status == MenuItemStatus.ACTIVE,
+        ]
+        if branch_id is not None:
+            item_filters.append(MenuItem.branch_id == branch_id)
+
+        group_filters = [
+            OptionGroup.id == MenuItemOptionGroup.option_group_id,
+            OptionGroup.restaurant_id == restaurant_id,
+            OptionGroup.is_active.is_(True),
+        ]
+        if branch_id is not None:
+            group_filters.append(OptionGroup.branch_id == branch_id)
+
+        category_filters = [
+            Category.restaurant_id == restaurant_id,
+            Category.is_active.is_(True),
+        ]
+        if branch_id is not None:
+            category_filters.append(Category.branch_id == branch_id)
 
         statement = (
             select(
@@ -48,11 +71,7 @@ class MenuService:
             .select_from(Category)
             .outerjoin(
                 MenuItem,
-                and_(
-                    MenuItem.category_id == Category.id,
-                    MenuItem.restaurant_id == restaurant_id,
-                    MenuItem.status == MenuItemStatus.ACTIVE,
-                ),
+                and_(*item_filters),
             )
             .outerjoin(
                 MenuItemOptionGroup,
@@ -60,12 +79,7 @@ class MenuService:
             )
             .outerjoin(
                 OptionGroup,
-                and_(
-                    OptionGroup.id
-                    == MenuItemOptionGroup.option_group_id,
-                    OptionGroup.restaurant_id == restaurant_id,
-                    OptionGroup.is_active.is_(True),
-                ),
+                and_(*group_filters),
             )
             .outerjoin(
                 Option,
@@ -75,8 +89,7 @@ class MenuService:
                 ),
             )
             .where(
-                Category.restaurant_id == restaurant_id,
-                Category.is_active.is_(True),
+                and_(*category_filters),
             )
             .order_by(
                 Category.display_order,
@@ -212,7 +225,61 @@ class MenuService:
 
 
     @staticmethod
-    def create_menu(session: Session,data: MenuCreate,restaurant_id: UUID,):
+    def get_menu_item(
+        pk: UUID,
+        session: Session,
+        restaurant_id: UUID,
+        branch_id: UUID | None = None,
+    ) -> MenuItem:
+        query = select(MenuItem).where(
+            MenuItem.id == pk,
+            MenuItem.restaurant_id == restaurant_id,
+        )
+        if branch_id is not None:
+            query = query.where(MenuItem.branch_id == branch_id)
+        item = session.exec(query).first()
+        if not item:
+            raise ValueError("No such menu item exists")
+        return item
+
+    @staticmethod
+    def create_menu_item(
+        session: Session,
+        data: MenuItemCreate,
+        restaurant_id: UUID,
+        branch_id: UUID | None = None,
+    ) -> MenuItem:
+        resolved_branch_id = data.branch_id or branch_id
+        if data.category_id:
+            cat_query = select(Category).where(
+                Category.id == data.category_id,
+                Category.restaurant_id == restaurant_id,
+            )
+            if resolved_branch_id is not None:
+                cat_query = cat_query.where(Category.branch_id == resolved_branch_id)
+            category = session.exec(cat_query).first()
+            if not category:
+                raise CategoryNotFoundError("This category doesn't exist.")
+
+        menu_item = MenuItem(
+            restaurant_id=restaurant_id,
+            branch_id=resolved_branch_id,
+            category_id=data.category_id,
+            name=data.name,
+            description=data.description,
+            sku=data.sku,
+            price=data.price,
+            status=data.status,
+            image_path=data.image_path,
+            display_order=data.display_order,
+        )
+        session.add(menu_item)
+        session.commit()
+        session.refresh(menu_item)
+        return menu_item
+
+    @staticmethod
+    def create_menu(session: Session, data: MenuCreate, restaurant_id: UUID, branch_id: UUID | None = None):
 
         if data.category_id and data.category:
             raise BusinessValidationError("Provide either category_id or category, not both.")
@@ -221,12 +288,13 @@ class MenuService:
 
             if data.category_id:
 
-                category = session.exec(
-                    select(Category).where(
-                        Category.id == data.category_id,
-                        Category.restaurant_id == restaurant_id,
-                    )
-                ).first()
+                cat_query = select(Category).where(
+                    Category.id == data.category_id,
+                    Category.restaurant_id == restaurant_id,
+                )
+                if branch_id is not None:
+                    cat_query = cat_query.where(Category.branch_id == branch_id)
+                category = session.exec(cat_query).first()
 
                 if not category:
                     raise CategoryNotFoundError(
@@ -236,6 +304,7 @@ class MenuService:
             elif data.category:
                 category = Category(
                     restaurant_id=restaurant_id,
+                    branch_id=branch_id,
                     name=data.category.name,
                     description=data.category.description,
                     display_order=data.category.display_order,
@@ -251,6 +320,7 @@ class MenuService:
 
             menu_item = MenuItem(
                 restaurant_id=restaurant_id,
+                branch_id=branch_id,
                 category_id=category.id,
                 name=menu_data.name,
                 description=menu_data.description,
@@ -270,6 +340,7 @@ class MenuService:
 
                 option_group = OptionGroup(
                     restaurant_id=restaurant_id,
+                    branch_id=branch_id,
                     name=group_data.name,
                     description=group_data.description,
                     is_required=group_data.is_required,
@@ -358,14 +429,16 @@ class MenuService:
         data: MenuItemUpdate,
         session: Session,
         restaurant_id: UUID,
+        branch_id: UUID | None = None,
     ) -> MenuItem:
 
-        menu_item = session.exec(
-            select(MenuItem).where(
-                MenuItem.id == pk,
-                MenuItem.restaurant_id == restaurant_id,
-            )
-        ).first()
+        query = select(MenuItem).where(
+            MenuItem.id == pk,
+            MenuItem.restaurant_id == restaurant_id,
+        )
+        if branch_id is not None:
+            query = query.where(MenuItem.branch_id == branch_id)
+        menu_item = session.exec(query).first()
 
         if menu_item is None:
             raise ValueError("No such menu item exists")
@@ -555,13 +628,14 @@ class MenuService:
 
     
     @staticmethod
-    def delete_menu(pk,session:Session, restaurant_id:UUID):
-        menu_item = session.exec(
-                    select(MenuItem).where(
-                        MenuItem.id == pk,
-                        MenuItem.restaurant_id == restaurant_id
-                    )
-                ).first()
+    def delete_menu(pk: UUID, session: Session, restaurant_id: UUID, branch_id: UUID | None = None):
+        query = select(MenuItem).where(
+            MenuItem.id == pk,
+            MenuItem.restaurant_id == restaurant_id
+        )
+        if branch_id is not None:
+            query = query.where(MenuItem.branch_id == branch_id)
+        menu_item = session.exec(query).first()
         
         if menu_item is None:
             raise ValueError("No such menu item exists")
@@ -569,16 +643,12 @@ class MenuService:
         session.delete(menu_item)
         session.commit()
         return menu_item
-       
-
-
-
 
     @staticmethod
-    def get_all_menus(session:Session, restaurant_id:UUID):
-        menu_items = session.exec(
-                            select(MenuItem).where( 
-                                MenuItem.restaurant_id == restaurant_id
-                            )
-                        ).all()
-        return menu_items
+    def get_all_menus(session: Session, restaurant_id: UUID, branch_id: UUID | None = None):
+        query = select(MenuItem).where(
+            MenuItem.restaurant_id == restaurant_id
+        )
+        if branch_id is not None:
+            query = query.where(MenuItem.branch_id == branch_id)
+        return list(session.exec(query).all())

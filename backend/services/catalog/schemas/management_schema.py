@@ -9,6 +9,7 @@ class CategoryCreate(BaseModel):
     name: str
     description: str | None = None
     display_order: int = 0
+    branch_id: UUID | None = None
 
 
 class CategoryUpdate(BaseModel):
@@ -30,10 +31,12 @@ class CategoryResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     restaurant_id: UUID
+    branch_id: UUID | None = None
 
 
 class MenuItemCreate(BaseModel):
     category_id: UUID | None = None
+    branch_id: UUID | None = None
     name: str = Field(max_length=150)
     description: str | None = Field(default=None, max_length=500)
     sku: str | None = Field(default=None, max_length=50)
@@ -57,6 +60,7 @@ class MenuItemUpdate(BaseModel):
 class MenuItemResponse(BaseModel):
     id: UUID
     category_id: UUID | None
+    branch_id: UUID | None = None
     name: str
     description: str | None
     sku: str | None
@@ -76,6 +80,7 @@ class OptionGroupCreate(BaseModel):
     max_selections: int = 1
     display_order: int = 0
     is_active: bool = True
+    branch_id: UUID | None = None
 
 
 class OptionGroupUpdate(BaseModel):
@@ -99,6 +104,7 @@ class OptionGroupResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+    branch_id: UUID | None = None
 
 class OptionCreate(BaseModel):
     option_group_id: UUID

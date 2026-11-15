@@ -18,7 +18,8 @@ class Category(SQLModel, table=True):
     __table_args__ = {"schema": "prime_catalog"}
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
-    restaurant_id: UUID
+    restaurant_id: UUID = Field(index=True)
+    branch_id: UUID = Field(index=True)
     name: str = Field(max_length=100)
     description: str | None = Field(default=None, max_length=255)
     display_order: int = Field(default=0)
@@ -32,8 +33,9 @@ class MenuItem(SQLModel, table=True):
     __table_args__ = {"schema": "prime_catalog"}
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
-    restaurant_id: UUID
-    category_id: UUID | None = Field(default=None, foreign_key="prime_catalog.categories.id",ondelete="SET NULL",)
+    restaurant_id: UUID = Field(index=True)
+    branch_id: UUID = Field(index=True)
+    category_id: UUID | None = Field(default=None, foreign_key="prime_catalog.categories.id",ondelete="SET NULL", index=True)
     name: str = Field(max_length=150)
     description: str | None = Field(default=None, max_length=500)
     sku: str | None = Field(default=None, max_length=50)
@@ -50,7 +52,8 @@ class OptionGroup(SQLModel, table=True):
     __table_args__ = {"schema": "prime_catalog"}
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
-    restaurant_id: UUID
+    restaurant_id: UUID = Field(index=True)
+    branch_id: UUID = Field(index=True)
     name: str = Field(max_length=100)
     description: str | None = Field(default=None, max_length=255)
     is_required: bool = Field(default=False)
@@ -79,7 +82,7 @@ class Option(SQLModel, table=True):
     __table_args__ = {"schema": "prime_catalog"}
 
     id: UUID = Field(default_factory=uuid4, primary_key=True)
-    option_group_id: UUID = Field(foreign_key="prime_catalog.option_groups.id", ondelete="CASCADE")
+    option_group_id: UUID = Field(foreign_key="prime_catalog.option_groups.id", ondelete="CASCADE", index=True)
     name: str = Field(max_length=100)
     additional_price: Decimal = Field(default=Decimal("0.00"), max_digits=10, decimal_places=2)
     display_order: int = Field(default=0)

@@ -12,7 +12,8 @@ class OptionGroupService:
     def create_option_group(
         session: Session,
         restaurant_id: UUID,
-        data: OptionGroupCreate
+        data: OptionGroupCreate,
+        branch_id: UUID | None = None,
     ) -> OptionGroup:
 
         if data.min_selections < 0:
@@ -29,9 +30,13 @@ class OptionGroupService:
                 "A required option group must have at least one minimum selection"
             )
 
+        resolved_branch_id = data.branch_id or branch_id
+        data_dict = data.model_dump(exclude={"branch_id"})
+
         option_group = OptionGroup(
-            **data.model_dump(),
-            restaurant_id=restaurant_id
+            **data_dict,
+            restaurant_id=restaurant_id,
+            branch_id=resolved_branch_id,
         )
 
         session.add(option_group)
@@ -44,15 +49,18 @@ class OptionGroupService:
     def get_option_group(
         pk: UUID,
         session: Session,
-        restaurant_id: UUID
+        restaurant_id: UUID,
+        branch_id: UUID | None = None,
     ) -> OptionGroup:
 
-        option_group = session.exec(
-            select(OptionGroup).where(
-                OptionGroup.id == pk,
-                OptionGroup.restaurant_id == restaurant_id
-            )
-        ).first()
+        query = select(OptionGroup).where(
+            OptionGroup.id == pk,
+            OptionGroup.restaurant_id == restaurant_id
+        )
+        if branch_id is not None:
+            query = query.where(OptionGroup.branch_id == branch_id)
+
+        option_group = session.exec(query).first()
 
         if option_group is None:
             raise ValueError("No such option group exists")
@@ -62,29 +70,35 @@ class OptionGroupService:
     @staticmethod
     def get_option_groups(
         session: Session,
-        restaurant_id: UUID
+        restaurant_id: UUID,
+        branch_id: UUID | None = None,
     ) -> list[OptionGroup]:
 
-        return session.exec(
-            select(OptionGroup).where(
-                OptionGroup.restaurant_id == restaurant_id
-            )
-        ).all()
+        query = select(OptionGroup).where(
+            OptionGroup.restaurant_id == restaurant_id
+        )
+        if branch_id is not None:
+            query = query.where(OptionGroup.branch_id == branch_id)
+
+        return list(session.exec(query).all())
 
     @staticmethod
     def update_option_group(
         pk: UUID,
         data: OptionGroupUpdate,
         session: Session,
-        restaurant_id: UUID
+        restaurant_id: UUID,
+        branch_id: UUID | None = None,
     ) -> OptionGroup:
 
-        option_group = session.exec(
-            select(OptionGroup).where(
-                OptionGroup.id == pk,
-                OptionGroup.restaurant_id == restaurant_id
-            )
-        ).first()
+        query = select(OptionGroup).where(
+            OptionGroup.id == pk,
+            OptionGroup.restaurant_id == restaurant_id
+        )
+        if branch_id is not None:
+            query = query.where(OptionGroup.branch_id == branch_id)
+
+        option_group = session.exec(query).first()
 
         if option_group is None:
             raise ValueError("No such option group exists")
@@ -133,15 +147,18 @@ class OptionGroupService:
     def delete_option_group(
         pk: UUID,
         session: Session,
-        restaurant_id: UUID
+        restaurant_id: UUID,
+        branch_id: UUID | None = None,
     ) -> None:
 
-        option_group = session.exec(
-            select(OptionGroup).where(
-                OptionGroup.id == pk,
-                OptionGroup.restaurant_id == restaurant_id
-            )
-        ).first()
+        query = select(OptionGroup).where(
+            OptionGroup.id == pk,
+            OptionGroup.restaurant_id == restaurant_id
+        )
+        if branch_id is not None:
+            query = query.where(OptionGroup.branch_id == branch_id)
+
+        option_group = session.exec(query).first()
 
         if option_group is None:
             raise ValueError("No such option group exists")

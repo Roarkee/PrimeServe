@@ -33,43 +33,43 @@ from .utils import verify_internal_service
 # since the routes are not meaty i'll write them all in one file. if they later explode then i'll consider splitting them
 router = APIRouter(tags=["Menu Service"])
 # Category routes
-@router.post("/categories")
-def create_category(session:SessionDep, category_data: CategoryCreate, current_user=Depends(require_permission("catalog:create"))):
-    return CategoryService.create_category(session, current_user["restaurant_id"], category_data)
+@router.post("/categories", response_model=CategoryResponse)
+def create_category(category_data: CategoryCreate, session: SessionDep, current_user=Depends(require_permission("catalog:create"))):
+    return CategoryService.create_category(session, current_user["restaurant_id"], category_data, current_user.get("branch_id"))
 
-@router.patch("/categories/{pk}")
-def update_category(pk:UUID, session:SessionDep, category_data: CategoryUpdate, current_user=Depends(require_permission("catalog:update"))):
-    return CategoryService.update_category(pk, category_data, session, current_user["restaurant_id"])
+@router.patch("/categories/{pk}", response_model=CategoryResponse)
+def update_category(pk: UUID, category_data: CategoryUpdate, session: SessionDep, current_user=Depends(require_permission("catalog:update"))):
+    return CategoryService.update_category(pk, category_data, session, current_user["restaurant_id"], current_user.get("branch_id"))
 
 @router.get("/categories", response_model=list[CategoryResponse])
-def get_categories(session: SessionDep, current_user= Depends(require_permission("catalog:view"))):
-    return CategoryService.get_categories(session, current_user["restaurant_id"])
+def get_categories(session: SessionDep, current_user=Depends(require_permission("catalog:view"))):
+    return CategoryService.get_categories(session, current_user["restaurant_id"], current_user.get("branch_id"))
 
 
 @router.get("/category/{pk}", response_model=CategoryResponse)
-def get_category(pk:UUID, session: SessionDep, current_user= Depends(require_permission("catalog:view"))):
-    return CategoryService.get_category(pk, session, current_user["restaurant_id"])
+def get_category(pk: UUID, session: SessionDep, current_user=Depends(require_permission("catalog:view"))):
+    return CategoryService.get_category(pk, session, current_user["restaurant_id"], current_user.get("branch_id"))
 
 @router.get("/menus/{pk}", response_model=MenuItemResponse)
-def get_menu_item(pk:UUID, session:SessionDep, current_user =Depends(require_permission("catalog:view"))):
-    return MenuService.get_menu(pk,session,current_user["restaurant_id"])
+def get_menu_item(pk: UUID, session: SessionDep, current_user=Depends(require_permission("catalog:view"))):
+    return MenuService.get_menu_item(pk, session, current_user["restaurant_id"], current_user.get("branch_id"))
 
 @router.get("/menus", response_model=list[MenuItemResponse])
-def get_menu_items(session:SessionDep, current_user =Depends(require_permission("catalog:view"))):
-    return MenuService.get_menus(session,current_user["restaurant_id"])
+def get_menu_items(session: SessionDep, current_user=Depends(require_permission("catalog:view"))):
+    return MenuService.get_all_menus(session, current_user["restaurant_id"], current_user.get("branch_id"))
 
 @router.post("/menus", response_model=MenuItemResponse)
-def create_menu_item(menu_data:MenuItemCreate, session:SessionDep, current_user=Depends(require_permission("catalog:create"))):
-    return MenuService.create_menu(session, current_user["restaurant_id"],menu_data)
+def create_menu_item(menu_data: MenuItemCreate, session: SessionDep, current_user=Depends(require_permission("catalog:create"))):
+    return MenuService.create_menu_item(session, menu_data, current_user["restaurant_id"], current_user.get("branch_id"))
 
 @router.patch("/menus/{pk}", response_model=MenuItemResponse)
-def update_menu_item(pk,menu_data:MenuItemUpdate, session:SessionDep, current_user=Depends(require_permission("catalog:update"))):
-    return MenuService.update_menu_item(pk,menu_data, session, current_user["restaurant_id"])
+def update_menu_item(pk: UUID, menu_data: MenuItemUpdate, session: SessionDep, current_user=Depends(require_permission("catalog:update"))):
+    return MenuService.update_menu_item(pk, menu_data, session, current_user["restaurant_id"], current_user.get("branch_id"))
 
 
 @router.delete("/menus/{pk}")
-def delete_menu(pk:UUID,session:SessionDep,current_user=Depends(require_permission("catalog:delete"))):
-    return MenuService.delete_menu(pk, session, current_user["restaurant_id"])
+def delete_menu(pk: UUID, session: SessionDep, current_user=Depends(require_permission("catalog:delete"))):
+    return MenuService.delete_menu(pk, session, current_user["restaurant_id"], current_user.get("branch_id"))
 
 
 
@@ -85,7 +85,8 @@ def create_option_group(
     return OptionGroupService.create_option_group(
         session,
         current_user["restaurant_id"],
-        data
+        data,
+        current_user.get("branch_id"),
     )
 
 
@@ -99,7 +100,8 @@ def get_option_groups(
 ):
     return OptionGroupService.get_option_groups(
         session,
-        current_user["restaurant_id"]
+        current_user["restaurant_id"],
+        current_user.get("branch_id"),
     )
 
 
@@ -115,7 +117,8 @@ def get_option_group(
     return OptionGroupService.get_option_group(
         pk,
         session,
-        current_user["restaurant_id"]
+        current_user["restaurant_id"],
+        current_user.get("branch_id"),
     )
 
 
@@ -133,7 +136,8 @@ def update_option_group(
         pk,
         data,
         session,
-        current_user["restaurant_id"]
+        current_user["restaurant_id"],
+        current_user.get("branch_id"),
     )
 
 
@@ -149,7 +153,8 @@ def delete_option_group(
     OptionGroupService.delete_option_group(
         pk,
         session,
-        current_user["restaurant_id"]
+        current_user["restaurant_id"],
+        current_user.get("branch_id"),
     )
 
 
@@ -324,16 +329,15 @@ def get_menu(
     session: SessionDep,
     current_user=Depends(require_permission("catalog:view"))
 ):
-
-    # return MenuResponse(categories=[])
     return MenuService.get_menu(
         session,
-        current_user["restaurant_id"]
+        current_user["restaurant_id"],
+        current_user.get("branch_id"),
     )
 
 @router.post("/create_one_menu", response_model=MenuItemMenuResponse)
-def create_menu(session:SessionDep,data:MenuCreate, current_user=Depends(require_permission("catalog:create"))):
-    return MenuService.create_menu(session,data, current_user["restaurant_id"])
+def create_menu(session: SessionDep, data: MenuCreate, current_user=Depends(require_permission("catalog:create"))):
+    return MenuService.create_menu(session, data, current_user["restaurant_id"], current_user.get("branch_id"))
 
 
 
