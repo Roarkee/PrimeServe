@@ -16,43 +16,47 @@
 
 // }
 
-use std::thread;
+use std::ops::Add;
+use std::thread::{self,};
 use std::sync::{Mutex, Arc};
 
 fn main(){
-    // we're going to make this collection sharable. ie it's going to have more than 
-    // one owner
-
-    let orders = Arc::new(Mutex::new(Vec::<String>::new()));
-    // i have to understand this syntax here after the vec
-
-    let waiters = ["Ama", "Kofi", "Kojo"];
+    let counter = Arc::new(Mutex::new(0));
 
     let mut handles = Vec::new();
 
-    for waiter in waiters{
-        let data = Arc::clone(&orders);
-
+    for _ in 0..5{
+        // clone the mutex
+        // this ensures that the different threads created will have access to the ocunter value
+        // i am shadowing that's why  used the let command here
+        let counter2 = Arc::clone(&counter);
 
         let handle = thread::spawn(move || {
-           let order = format!("{waiter} submitted an order");
 
-        //    acquire the mutex lock
-        let mut boss = data.lock().unwrap();
+            for _ in 0..1000{
+                // this locks the mutex. so the thread here acquires the lock
+                // and the mutex guard exposes the value in the mutex
+                let mut count = counter2.lock().unwrap();
+                
+                
+                // so this dereferences the variable
+                // count is a mutex guard which can be thought of as a temporary place for the value stored 
+                // in arc and the mutex
+                *count +=1;  
 
-        boss.push(order);
+                // println!("{:?}", &count);              
+            }
         });
-
         handles.push(handle);
     }
 
     for handle in handles{
+        // this makes sure that the threads all finish thier work before the main thread is exited
         handle.join().unwrap();
     }
 
-    let final_orders = orders.lock().unwrap();
-    println!("total order {}", final_orders.len());
-    for x in final_orders.iter(){
-        println!("{x}")
-    }
+    let final_results = counter.lock().unwrap();
+
+    println!("{}", final_results);
+
 }
