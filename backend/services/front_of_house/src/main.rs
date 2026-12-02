@@ -15,48 +15,34 @@
 //     Ok(())
 
 // }
+use tokio::sync::Mutex;
+use std::{sync::Arc, vec};
 
-use std::ops::Add;
-use std::thread::{self,};
-use std::sync::{Mutex, Arc};
 
-fn main(){
+#[tokio::main]
+async fn main(){
     let counter = Arc::new(Mutex::new(0));
 
     let mut handles = Vec::new();
 
     for _ in 0..5{
-        // clone the mutex
-        // this ensures that the different threads created will have access to the ocunter value
-        // i am shadowing that's why  used the let command here
         let counter2 = Arc::clone(&counter);
 
-        let handle = thread::spawn(move || {
-
-            for _ in 0..1000{
-                // this locks the mutex. so the thread here acquires the lock
-                // and the mutex guard exposes the value in the mutex
-                let mut count = counter2.lock().unwrap();
-                
-                
-                // so this dereferences the variable
-                // count is a mutex guard which can be thought of as a temporary place for the value stored 
-                // in arc and the mutex
-                *count +=1;  
-
-                // println!("{:?}", &count);              
-            }
-        });
-        handles.push(handle);
+        let handle = tokio::spawn(async move {
+            for i in 0..1000{
+            // since we're using tokio's mutex, we use await instead of unwrap here
+            let mut data = counter2.lock().await;
+            // now we have to dereference the mutex guard and do some magic
+            *data+=1
+        }});
+        handles.push(handle)
+    }
+    for handle in handles {
+        handle.await.unwrap();
     }
 
-    for handle in handles{
-        // this makes sure that the threads all finish thier work before the main thread is exited
-        handle.join().unwrap();
-    }
+    let final_count = counter.lock().await;
 
-    let final_results = counter.lock().unwrap();
-
-    println!("{}", final_results);
+    println!("Final count: {}", *final_count);
 
 }
