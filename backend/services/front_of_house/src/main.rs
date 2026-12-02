@@ -16,7 +16,7 @@
 
 // }
 use tokio::sync::Mutex;
-use std::{sync::Arc, vec};
+use std::{sync::Arc};
 
 
 #[tokio::main]
@@ -29,7 +29,7 @@ async fn main(){
         let counter2 = Arc::clone(&counter);
 
         let handle = tokio::spawn(async move {
-            for i in 0..1000{
+            for _ in 0..1000{
             // since we're using tokio's mutex, we use await instead of unwrap here
             let mut data = counter2.lock().await;
             // now we have to dereference the mutex guard and do some magic
