@@ -15,34 +15,60 @@
 //     Ok(())
 
 // }
-use tokio::sync::Mutex;
-use std::{sync::Arc};
+use tokio::time::{sleep, Duration};
+use tower::{Layer, Service};
 
+async fn prepare(name:&str, time:u64){
+    println!("{name} started order");
+    sleep(Duration::from_secs(time)).await;
+    println!("{name} has finished order")
+}
+
+
+pub struct LoggingLayer;
+
+
+pub struct LoggingService<S> {
+    inner : S,
+}
+
+impl<S> Layer<S> for LoggingLayer{
+    type Service = LoggingService<S>;
+
+    fn layer(&self, inner: S) ->Self::Service{
+        LoggingService{inner}
+    }
+}
+
+impl<S, Request> Service<Request> for LoggingService<S> where S:Service<Request>{
+
+        type Response = S::Response;
+        type Error = S::Error;
+        type Future = S::Future;
+    
+        fn poll_ready(&mut self, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+            self.inner.poll_ready(cx)
+        }
+
+        fn call(&mut self, req: Request) ->Self::Future {
+            // so with this block there's going to be a lifetime problem
+            // you cannot call await directly to future because first this is a sync function
+            // so that would not even compile and second if you changed the funciton to an async one, it wouldn't
+            // match tower's definition
+            let future = self.inner.call(req);
+
+   
+        }
+}
 
 #[tokio::main]
 async fn main(){
-    let counter = Arc::new(Mutex::new(0));
 
-    let mut handles = Vec::new();
-
-    for _ in 0..5{
-        let counter2 = Arc::clone(&counter);
-
-        let handle = tokio::spawn(async move {
-            for _ in 0..1000{
-            // since we're using tokio's mutex, we use await instead of unwrap here
-            let mut data = counter2.lock().await;
-            // now we have to dereference the mutex guard and do some magic
-            *data+=1
-        }});
-        handles.push(handle)
-    }
-    for handle in handles {
-        handle.await.unwrap();
-    }
-
-    let final_count = counter.lock().await;
-
-    println!("Final count: {}", *final_count);
-
+    let ama = tokio::spawn(async move{prepare("ama", 3).await});
+    let kofi = tokio::spawn(async move{prepare("kofi", 1).await});
+    let boss = tokio::spawn(async move{prepare("boss", 2).await});
+    
+    ama.await.unwrap();
+    kofi.await.unwrap();
+    boss.await.unwrap();
 }
